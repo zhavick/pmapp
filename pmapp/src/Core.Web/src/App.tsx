@@ -8,6 +8,7 @@ import { UndoToastProvider } from './components/ui/UndoToast';
 import { TenantAppShell } from './layouts/TenantAppShell';
 import { PlatformShell } from './layouts/PlatformShell';
 import { LoginPage, RegisterTenantPage } from './features/auth/AuthPages';
+import { TermsPage, PrivacyPage } from './features/legal/LegalPages';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { ClientsPage } from './features/clients/ClientsPage';
 import { TeamPage } from './features/team/TeamPage';
@@ -43,6 +44,8 @@ function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterTenantPage />} />
+      <Route path="/legal/terms" element={<TermsPage />} />
+      <Route path="/legal/privacy" element={<PrivacyPage />} />
       <Route
         path="/"
         element={

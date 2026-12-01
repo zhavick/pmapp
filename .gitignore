@@ -1,0 +1,17 @@
+# .NET build artifacts
+**/bin/
+**/obj/
+*.user
+*.suo
+.vs/
+
+# Node / Vite
+**/node_modules/
+**/dist/
+*.tsbuildinfo
+.env.local
+.env
+
+# Logs & local data
+logs/
+data/

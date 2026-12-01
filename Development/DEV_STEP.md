@@ -155,7 +155,7 @@ Dikembangkan secara berurutan dengan standar wajib di tiap modul (API + Unit/Iso
 1. Bangun `ReferencePlugin` di repositori terpisah yang mengonsumsi paket SDK (`PMApp.Plugin.Abstractions` & `@pmapp/plugin-sdk`).
 2. `ReferencePlugin` wajib mencakup seluruh kemampuan SDK: tabel database sendiri (`plugin_ref_items` dengan RLS `TenantId`), endpoint API, halaman React, item menu di bawah *Add-ons*, tab tambahan di detail proyek (`project.details.tabs`), widget dashboard, dan izin RBAC khusus.
 3. Uji pipeline penggabungan artefak plugin ke image Docker platform, uji isolasi data antar 2 tenant, uji siklus lisensi (*Not Licensed → Redeem → Pending Approval → Approved/Active → Disabled by Tenant Admin → Expired Soft-Lock*).
-4. Tulis dokumentasi **"Panduan Pembuatan Plugin Internal"** bagi tim developer.
+4. Tulis dokumentasi **"Panduan Pembuatan Plugin Internal"** ([PluginDeveloperGuide.md](PluginDeveloperGuide.md)) lengkap dengan tata cara pembentukan plugin baru, *code sample* backend (`.NET IPlugin` + migrasi RLS) & frontend (`Vite Library Mode` + `register(ctx)`), serta langkah integrasi rilis.
 
 * **Kriteria Selesai (DoD):** Seluruh skenario uji otomatis lulus 100%, tidak ada kebocoran data maupun kebocoran akses ketika plugin berstatus nonaktif, dan panduan developer siap dipakai untuk membuat plugin komersial.
 

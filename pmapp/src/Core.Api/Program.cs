@@ -1,4 +1,5 @@
 using System.Text;
+using System.Threading.RateLimiting;
 using Core.Api.Common;
 using Core.Api.Infrastructure.Auditing;
 using Core.Api.Infrastructure.Auth;
@@ -14,6 +15,7 @@ using Core.Api.Modules.Rbac;
 using Core.Api.Modules.Team;
 using Core.Api.Modules.Workspace;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using PMApp.Plugin.Abstractions;
@@ -85,10 +87,32 @@ builder.Services.AddAuthorization(options =>
               .RequireClaim("is_super_admin", "true"));
 });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        var tenantId = ctx.User?.FindFirst("tenant_id")?.Value;
+        var key = !string.IsNullOrEmpty(tenantId)
+            ? $"tenant:{tenantId}"
+            : $"ip:{ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 300,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+});
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    ?? ["http://localhost:5173"];
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendDev", policy =>
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(allowedOrigins)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -105,17 +129,38 @@ if (pluginRegistry.LoadedPlugins.Count > 0)
 }
 
 app.UseExceptionHandler();
+
+// Security Headers
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    ctx.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    ctx.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+    ctx.Response.Headers.TryAdd("X-XSS-Protection", "0");
+    await next();
+});
+
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseCors("FrontendDev");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapGet("/api/v1/health", () => Results.Ok(new
+app.MapGet("/api/v1/health", async (AppDbContext db) =>
 {
-    status = "healthy",
-    coreVersion = PluginStartupLoader.CoreVersion,
-    loadedPlugins = pluginRegistry.LoadedPlugins.Select(p => p.Plugin.Manifest.PluginId),
-    failedPlugins = pluginRegistry.FailedPlugins.Select(f => new { f.FilePath, f.Error })
-}));
+    var dbOk = await db.Database.CanConnectAsync();
+    return dbOk
+        ? Results.Ok(new
+        {
+            status = "healthy",
+            database = "connected",
+            coreVersion = PluginStartupLoader.CoreVersion,
+            loadedPlugins = pluginRegistry.LoadedPlugins.Select(p => p.Plugin.Manifest.PluginId),
+            failedPlugins = pluginRegistry.FailedPlugins.Select(f => new { f.FilePath, f.Error })
+        })
+        : Results.Problem("Database connection failed", statusCode: StatusCodes.Status503ServiceUnavailable);
+});
 
 app.MapAuthEndpoints();
 app.MapClientEndpoints();
@@ -137,6 +182,8 @@ foreach (var desc in pluginRegistry.LoadedPlugins)
         .AddEndpointFilter(new PluginEntitlementEndpointFilter(pluginId));
     desc.Plugin.MapEndpoints(group);
 }
+
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

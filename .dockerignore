@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+.git/
+Source/
+_spikes/
+Development/
+pmapp/tests/
+pmapp/data/
+pmapp/logs/

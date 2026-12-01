@@ -168,6 +168,16 @@ export function RegisterTenantPage() {
               className="w-full rounded-control border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:outline-none"
             />
           </div>
+          <label className="flex items-start gap-2 text-xs text-slate-600 cursor-pointer">
+            <input type="checkbox" required className="mt-0.5 h-4 w-4 accent-primary" />
+            <span>
+              Saya menyetujui{' '}
+              <Link to="/legal/terms" className="text-primary hover:underline">Syarat &amp; Ketentuan</Link>
+              {' '}serta{' '}
+              <Link to="/legal/privacy" className="text-primary hover:underline">Kebijakan Privasi</Link>
+              {' '}pemrosesan data SaaS.
+            </span>
+          </label>
           <button
             type="submit"
             disabled={submitting}

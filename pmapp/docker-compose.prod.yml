@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: pmapp-postgres-prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pmapp_prod_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pmapp_prod}
+    volumes:
+      - pmapp_prod_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pmapp-api:
+    build:
+      context: ..
+      dockerfile: pmapp/Dockerfile.api
+    container_name: pmapp-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "1799:1799"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:1799
+      ConnectionStrings__Admin: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pmapp_prod};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-pmapp_prod_password}"
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-pmapp_prod};Username=pmapp_app;Password=pmapp_app_password"
+      Jwt__Issuer: ${JWT_ISSUER:-pmapp}
+      Jwt__Audience: ${JWT_AUDIENCE:-pmapp-web}
+      Jwt__Secret: ${JWT_SECRET:-pmapp-production-secret-key-min-32-chars-change-me}
+      Cors__AllowedOrigins__0: "http://localhost:1791"
+    volumes:
+      - pmapp_prod_files:/app/data/files
+
+  pmapp-web:
+    build:
+      context: ..
+      dockerfile: pmapp/Dockerfile.web
+    container_name: pmapp-web
+    restart: unless-stopped
+    depends_on:
+      - pmapp-api
+    ports:
+      - "1791:1791"
+
+volumes:
+  pmapp_prod_pgdata:
+  pmapp_prod_files:

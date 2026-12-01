@@ -1,0 +1,50 @@
+# Stage 1: Build Plugin Frontend Bundles (ReferencePlugin + FinancePlugin)
+FROM node:20-alpine AS plugin-web-build
+WORKDIR /src
+COPY pmapp/src/PluginSdk.Web ./pmapp/src/PluginSdk.Web
+
+COPY pmapp/samples/ReferencePlugin/frontend ./pmapp/samples/ReferencePlugin/frontend
+WORKDIR /src/pmapp/samples/ReferencePlugin/frontend
+RUN npm ci && npm run build
+
+WORKDIR /src
+COPY plugins/pm-plugin-finance/frontend ./plugins/pm-plugin-finance/frontend
+WORKDIR /src/plugins/pm-plugin-finance/frontend
+RUN npm ci && npm run build
+
+# Stage 2: Build Backend (.NET 8 Core.Api + Plugins)
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS dotnet-build
+WORKDIR /src
+COPY pmapp/PmApp.sln ./pmapp/
+COPY pmapp/src/Plugin.Abstractions ./pmapp/src/Plugin.Abstractions
+COPY pmapp/src/Core.Api ./pmapp/src/Core.Api
+COPY pmapp/samples/ReferencePlugin ./pmapp/samples/ReferencePlugin
+COPY plugins/pm-plugin-finance/backend ./plugins/pm-plugin-finance/backend
+
+COPY --from=plugin-web-build /src/pmapp/samples/ReferencePlugin/frontend/index.es.js ./pmapp/samples/ReferencePlugin/frontend/index.es.js
+COPY --from=plugin-web-build /src/plugins/pm-plugin-finance/frontend/index.es.js ./plugins/pm-plugin-finance/frontend/index.es.js
+
+RUN dotnet restore pmapp/src/Core.Api/Core.Api.csproj && \
+    dotnet publish pmapp/src/Core.Api/Core.Api.csproj -c Release -o /app/publish
+
+RUN dotnet restore pmapp/samples/ReferencePlugin/ReferencePlugin.csproj && \
+    dotnet publish pmapp/samples/ReferencePlugin/ReferencePlugin.csproj -c Release -o /app/plugins/ref
+
+RUN dotnet restore plugins/pm-plugin-finance/backend/FinancePlugin.csproj && \
+    dotnet publish plugins/pm-plugin-finance/backend/FinancePlugin.csproj -c Release -o /app/plugins/finance
+
+# Stage 3: Minimal ASP.NET Core 8 Runtime on port 1799
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
+WORKDIR /app
+COPY --from=dotnet-build /app/publish ./
+COPY --from=dotnet-build /app/plugins ./plugins
+
+ENV ASPNETCORE_URLS=http://+:1799
+ENV Plugins__Directory=/app/plugins
+EXPOSE 1799
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -f http://localhost:1799/api/v1/health || exit 1
+
+USER app
+ENTRYPOINT ["dotnet", "Core.Api.dll"]
